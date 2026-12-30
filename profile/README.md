@@ -20,22 +20,30 @@
 ```dg
 fig org "beomsu-commerce 저장소 구조" box=row
 cols c1 c2 c3 c4
-rows r1 r2 r3
-node user "구매자" "브라우저" col=c1 row=r1 icon=screen
-node web "web" "Next.js 화면" col=c2 row=r1 icon=server
-node back "backend" "주문 · 결제 · 정산" col=c3 row=r1 icon=server
+rows r1 r2 r3 r4
+node user "구매자" "브라우저" col=c1 row=r2 icon=screen
+node web "Next.js 화면" "개인화 · 숏폼 · 라이브" col=c2 row=r1 icon=server
 node pg "PG" "외부 결제사" col=c4 row=r1 icon=tabler:cloud
-node db "MySQL" "도메인 · Outbox" col=c3 row=r2 icon=storage
-node kafka "Kafka" "결제 · 활동 이벤트" col=c4 row=r2 icon=logo:apachekafka
-node model "모델 서버" "personalization" col=c2 row=r2 icon=server
-node batch "파이프라인" "personalization" col=c2 row=r3 icon=tabler:clock
+node back "커머스 앱" "주문 · 결제 · 검색" col=c3 row=r2 icon=server
+node consumer "결제 알림 소비" "consumer-app" col=c4 row=r3 icon=tabler:bell
+node db "MySQL" "도메인 · Outbox" col=c3 row=r3 icon=storage
+node kafka "Kafka" "kafka 프로파일" col=c4 row=r2 icon=logo:apachekafka
+node model "모델 서버" "설정 시 호출" col=c2 row=r3 icon=server
+node batch "적재 스크립트" "손으로 실행" col=c2 row=r4 icon=tabler:terminal-2
+zone zweb "web" : web
+zone zback "backend" kind=ours : back consumer db kafka
+zone zp "personalization" : model batch
 user -> web k=sync
+user -> back "상점 화면" k=sync
 web -> back "HTTP API" k=sync
 back -> pg "승인 · 조회" k=sync
-back -> model "추천 · 2쪽 구성" k=sync
+back -> model "추천" k=sync
 back -> db k=data
-db -> kafka "발행" k=evt
-batch -> db "상품 · 인기 적재" k=data
+back -> kafka "발행" k=evt
+db -> kafka "CDC" k=evt
+kafka -> back "활동 · 색인" k=evt
+kafka -> consumer "결제" k=evt
+batch -> db "상품 · 인기" k=data
 legend line sync "요청"
 legend line data "쓰기"
 legend line evt "이벤트"
@@ -44,7 +52,9 @@ legend line evt "이벤트"
 </details>
 <!-- /archdeck:figure -->
 
-모델 서버가 느리거나 꺼져 있으면 백엔드는 인기 상품과 규칙으로 만든 줄을 내보냅니다.
+- Kafka 경로는 `kafka` 프로파일에서만 켜집니다. CDC는 Debezium 커넥터를 등록해야 하고 활동 문맥은 전달 방식을 바꿔야 Kafka를 거칩니다. 조건은 [backend의 「변경이 퍼지는 길」](https://github.com/beomsu-commerce/backend#변경이-퍼지는-길)에 있습니다
+- 모델 서버 호출은 `app.recommendation.model.kind=genpage`일 때만 일어나고 기본값은 앱 안 `stub`입니다. 모델 서버가 느리거나 꺼져 있으면 백엔드는 인기 상품과 규칙으로 만든 줄을 내보냅니다
+- web의 개인화 화면은 기본(`stub`)에서 백엔드 없이 뜹니다
 
 ## 측정한 것
 
